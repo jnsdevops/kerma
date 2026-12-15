@@ -28,6 +28,60 @@
       This page requires JavaScript to display.
     </div>
   </noscript>
+  <script>
+    (function () {
+      // VERIFIE EN EXECUTION : le moteur x-dc remplace le document au
+      // demarrage et vide le <head>. Apres le boot il ne reste aucun <link>
+      // et une seule meta, viewport. Le manifeste et l'icone Apple
+      // disparaissent donc avant que Chrome ait pu proposer l'installation —
+      // c'est la raison pour laquelle le <head> etait equipe depuis des
+      // semaines sans qu'aucune invite n'apparaisse jamais.
+      var TAGS = [
+        ['link', { rel: 'manifest', href: 'manifest.json' }],
+        ['link', { rel: 'icon', type: 'image/png', sizes: '192x192',
+                   href: 'icon-192.png' }],
+        ['link', { rel: 'apple-touch-icon', href: 'apple-touch-icon.png' }],
+        ['meta', { name: 'theme-color', content: '#0B7A53' }],
+        ['meta', { name: 'apple-mobile-web-app-capable', content: 'yes' }],
+        ['meta', { name: 'apple-mobile-web-app-status-bar-style',
+                   content: 'black-translucent' }],
+        ['meta', { name: 'apple-mobile-web-app-title', content: 'Kerma' }],
+        ['meta', { name: 'mobile-web-app-capable', content: 'yes' }]
+      ];
+      function selectorFor(tag, attrs) {
+        return tag + (attrs.rel ? '[rel="' + attrs.rel + '"]'
+                                : '[name="' + attrs.name + '"]');
+      }
+      function ensureTags() {
+        if (!document.head) return;
+        for (var i = 0; i < TAGS.length; i++) {
+          var tag = TAGS[i][0], attrs = TAGS[i][1];
+          if (document.head.querySelector(selectorFor(tag, attrs))) continue;
+          var el = document.createElement(tag);
+          for (var k in attrs) { el.setAttribute(k, attrs[k]); }
+          document.head.appendChild(el);
+        }
+      }
+      ensureTags();
+      window.addEventListener('load', ensureTags);
+      var tries = 0;
+      var timer = setInterval(function () {
+        ensureTags();
+        if (++tries > 20) { clearInterval(timer); }
+      }, 500);
+
+      // Sans service worker, Chrome ne propose jamais l'installation, et le
+      // moteur va chercher React chez unpkg a chaque demarrage.
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('./sw.js')['catch'](function (err) {
+            console.log('[Kerma] service worker non enregistre :',
+                        err && err.message);
+          });
+        });
+      }
+    })();
+  </script>
 </head>
 <body>
   <div id="__bundler_thumbnail">

@@ -39,8 +39,13 @@ if (!tpl) {
 
 const problems = [];
 
+// Le <head> porte un cinquieme bloc <script> depuis le correctif PWA :
+// il repose les balises de manifeste que le moteur x-dc efface au
+// demarrage, et enregistre le service worker. Quatre etait l'invariant
+// d'avant. Si ce nombre retombe a quatre, c'est que le correctif PWA a
+// saute et que l'application n'est plus installable.
 const scripts = (fs.readFileSync(path, 'utf8').match(/<\/script/gi) || []).length;
-if (scripts !== 4) problems.push(`balises </script> : ${scripts} au lieu de 4`);
+if (scripts !== 5) problems.push(`balises </script> : ${scripts} au lieu de 5`);
 
 for (const tag of ['div', 'button', 'span']) {
   const o = (tpl.match(new RegExp('<' + tag + '\\b', 'g')) || []).length;
