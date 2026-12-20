@@ -29,4 +29,29 @@ print(("PASS" if r.returncode == 0 else "FAIL") + f" node --check on JS block ({
 if r.returncode:
     print(r.stderr[:600])
 ok &= r.returncode == 0
+
+# Le moteur x-dc n'accepte sur ses balises que les attributs qu'il connait.
+# Un attribut en trop sur un <sc-if> fait echouer tout le rendu, et la page
+# reste blanche. Le 20/12, check_render.js a laisse passer exactement ca :
+# il approxime le moteur, il ne l'execute pas.
+ALLOWED = {"sc-if": {"value", "hint-placeholder-val"},
+           "sc-for": {"list", "as", "hint-placeholder-count"}}
+strays = []
+for m in re.finditer(r"<(sc-if|sc-for)\b([^>]*)>", tpl):
+    tag = m.group(1)
+    for am in re.finditer(r'\s([a-zA-Z][a-zA-Z0-9-]*)=', m.group(2)):
+        if am.group(1) not in ALLOWED[tag]:
+            strays.append((tag, am.group(1)))
+    if tag == "sc-if" and " value=" not in m.group(2):
+        strays.append((tag, "<sans value>"))
+    if tag == "sc-for" and " list=" not in m.group(2):
+        strays.append((tag, "<sans list>"))
+n_if = len(re.findall(r"<sc-if\b", tpl))
+n_for = len(re.findall(r"<sc-for\b", tpl))
+print(("PASS" if not strays else "FAIL")
+      + f" attributs des balises moteur ({n_if} sc-if, {n_for} sc-for)")
+for t, a in strays[:10]:
+    print(f"       <{t}> porte un attribut inconnu : {a}")
+ok &= not strays
+
 sys.exit(0 if ok else 1)
