@@ -54,4 +54,31 @@ for t, a in strays[:10]:
     print(f"       <{t}> porte un attribut inconnu : {a}")
 ok &= not strays
 
+# Le controle <div> ne voyait qu'une balise. Un balayage de chaines peut
+# deseequilibrer n'importe quelle autre — et le moteur, lui, construit un
+# arbre : une imbrication fausse et c'est toute la page qui ne rend plus.
+VOID = {"area","base","br","col","embed","hr","img","input","link","meta",
+        "param","source","track","wbr"}
+stack, errs = [], []
+for m in re.finditer(r"<(/?)([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*?(/?)>", tpl):
+    closing, name, selfclose = m.group(1), m.group(2).lower(), m.group(3)
+    if name in VOID or selfclose:
+        continue
+    if not closing:
+        stack.append((name, m.start()))
+    else:
+        if not stack:
+            errs.append(f"</{name}> sans ouverture (offset {m.start()})")
+        elif stack[-1][0] != name:
+            errs.append(f"</{name}> ferme <{stack[-1][0]}> ouvert a {stack[-1][1]}")
+            stack.pop()
+        else:
+            stack.pop()
+for name, pos in stack[-5:]:
+    errs.append(f"<{name}> jamais ferme (offset {pos})")
+print(("PASS" if not errs else "FAIL") + f" imbrication de toutes les balises")
+for e in errs[:8]:
+    print("       " + e)
+ok &= not errs
+
 sys.exit(0 if ok else 1)
