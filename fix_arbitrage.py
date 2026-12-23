@@ -1,197 +1,115 @@
-"""KERMA — l'arbitrage voyage avec la liste, chacun selon ce qu'il est.
+import json, sys
+P = "index.html"
+src = open(P, encoding="utf-8").read()
+i = src.find('"<!DOCTYPE'); tpl, end = json.JSONDecoder().raw_decode(src[i:])
+head, tail = src[:i], src[i+end:]
+if "_brandHist" in tpl:
+    print("ERREUR: deja applique"); sys.exit(1)
 
-Jean Noel : "la substitution n'a lieu qu'apres optimisation, donc un produit
-peut changer et celui qui recoit la share list n'est pas avise."
+E = []
 
-Exact, et le code va plus loin. _extractSubs lit les remplacements dans le
-PANIER TARIFE (best.lines.filter(l => l.substituted)) ; ni l'acceptation ni
-le refus n'ecrivent dans state.items. La liste n'apprend donc jamais le
-remplacement. Resultat : partager apres optimisation envoyait exactement le
-meme message qu'avant, aux deux lignes du magasin pres. Deplacer le bouton
-n'aurait rien repare - il fallait mettre l'arbitrage DANS le message.
+E.append(("""  optionsInChat = async (need) => {""",
+"""  // La memoire de marque du foyer, lue une fois par session. Elle ne
+  // decide rien : elle annote. Le moteur garde la main sur les prix, le
+  // foyer sur le choix.
+  _loadBrandHist = async () => {
+    if (this._bh) return this._bh;
+    try {
+      const token = await this.getToken();
+      if (!token) return {};
+      const r = await this._fetchT(this._RAILWAY + '/v1/history/brands',
+        { headers: { 'Authorization': 'Bearer ' + token } });
+      if (!r.ok) return {};
+      const d = await r.json();
+      this._bh = (d && d.needs) || {};
+      return this._bh;
+    } catch (e) { return {}; }
+  };
+  _histFor = (hist, need) => {
+    const k = String(need || '').toLowerCase().replace(/\\([^)]*\\)/g, ' ')
+      .replace(/[^a-z0-9 ]+/g, ' ').split(/\\s+/).filter(Boolean)
+      .map(w => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss'))
+        ? w.slice(0, -1) : w).join(' ');
+    return (hist || {})[k] || null;
+  };
+  optionsInChat = async (need) => {"""))
 
-Trois sortes d'arbitrage, trois statuts differents, et c'est la regle
-"le besoin voyage, la decision ne voyage pas" appliquee un cran plus bas :
+E.append(("""    let rows = [];
+    try {
+      await this.getGeolocation();""",
+"""    let rows = [];
+    const hist = await this._loadBrandHist();
+    try {
+      await this.getGeolocation();"""))
 
-  1. UN REFUS APPARTIENT AU FOYER. "Pas une autre marque de cafe" vaut a
-     Ralph's comme a Walmart Santa Ana. Il part en dur, au meme rang qu'une
-     allergie. Il est construit depuis les refus enregistres et non depuis
-     la liste des remplacements, parce qu'un refus declenche un replan : le
-     remplacement disparait de cette liste, le refus doit survivre.
-  2. UN REMPLACEMENT ACCEPTE APPARTIENT AU MAGASIN. `offered` a ete retenu
-     parce que `need` manquait LA-BAS - l'entree porte son `store`. Il part
-     comme indication nommee avec son enseigne, jamais comme ordre.
-  3. UN FORMAT CHOISI APPARTIENT AU RAYON. La quantite est au foyer, la
-     taille du conditionnement est au magasin : on dit laquelle etait prevue
-     et qu'une autre convient.
+E.append(("""    this._pushChat({ role: 'astride', optionFor: need, options: rows,
+      text: 'Here is what is on the shelf for ' + need + '. Nothing is chosen yet.' });""",
+"""    // Les trois arbitrages de la note : l'habitude, le meilleur rapport,
+    // l'economie maximale. Le prix vient du magasin, la preference d'un
+    // comptage d'achats. Rien n'est redige par le modele.
+    const h = this._histFor(hist, need);
+    const usual = (h && h.level === 'repeated') ? String(h.usual || '') : '';
+    const uLow = usual.toLowerCase();
+    const prices = rows.map(p => Number(p.price) || 0).filter(v => v > 0);
+    const cheapest = prices.length ? Math.min.apply(null, prices) : 0;
+    let usualPrice = 0;
+    rows.forEach(p => {
+      if (uLow && String(p.brand || p.name || '').toLowerCase().indexOf(uLow) !== -1) {
+        if (!usualPrice) usualPrice = Number(p.price) || 0;
+      }
+    });
+    rows = rows.map(p => {
+      const price = Number(p.price) || 0;
+      const isUsual = !!(uLow &&
+        String(p.brand || p.name || '').toLowerCase().indexOf(uLow) !== -1);
+      const isCheapest = !!(cheapest && price === cheapest);
+      const saves = (usualPrice && price < usualPrice)
+        ? (usualPrice - price) : 0;
+      return Object.assign({}, p, {
+        _usual: isUsual, _cheapest: isCheapest,
+        _saves: saves ? saves.toFixed(2) : '',
+        _why: isUsual
+          ? ('Your usual \\u00b7 bought ' + h.count + ' of ' + h.total + ' times')
+          : (isCheapest ? 'Lowest price here' : ''),
+      });
+    });
+    this._pushChat({ role: 'astride', optionFor: need, options: rows,
+      text: usual
+        ? ('Here is what is on the shelf for ' + need
+           + '. You usually buy ' + usual + '. Nothing is chosen yet.')
+        : ('Here is what is on the shelf for ' + need + '. Nothing is chosen yet.') });"""))
 
-Et un defaut decouvert en chemin : loadOrderPolicy, qui remplit orderPlan
-(les consignes par article - "ne pas remplacer le lait, allergie"), n'avait
-qu'UN SEUL appelant dans tout le fichier : orderOnline. Sur le chemin
-magasin ces consignes n'etaient jamais demandees, donc le bloc NOTES du
-message partage n'a jamais pu s'afficher pour une course physique. Or une
-consigne de ce type est un fait du foyer, pas un sous-produit de la commande
-en ligne. Elle est desormais chargee sur changement de liste, en reutilisant
-la temporisation de 900 ms de _queueSave - pas un appel par frappe.
+E.append(("""          image: p.image || '',
+          hasImage: !!p.image,""",
+"""          image: p.image || '',
+          hasImage: !!p.image,
+          why: p._why || '',
+          hasWhy: !!p._why,
+          whyBg: p._usual ? '#DCEFE5' : '#FBF1D8',
+          whyFg: p._usual ? '#0B7A53' : '#8A6023',
+          saves: p._saves ? ('\\u2212$' + p._saves + ' vs your usual') : '',
+          hasSaves: !!p._saves,"""))
 
-Avant optimisation, subs, subRefused et packs sont vides : le message est
-identique a aujourd'hui. La section n'apparait que lorsqu'il y a quelque
-chose a dire. Le bouton de l'accueil reste donc legitime.
+E.append(("""                            <div style="font-size:11.5px;font-weight:500;color:#8A9A92;margin-top:2px">{{ op.sub }}</div>""",
+"""                            <div style="font-size:11.5px;font-weight:500;color:#8A9A92;margin-top:2px">{{ op.sub }}</div>
+                            <sc-if value="{{ op.hasWhy }}" hint-placeholder-val="{{ false }}">
+                              <span style="display:inline-block;margin-top:5px;background:{{ op.whyBg }};color:{{ op.whyFg }};font-size:10px;font-weight:700;letter-spacing:.2px;border-radius:6px;padding:2px 7px">{{ op.why }}</span>
+                            </sc-if>
+                            <sc-if value="{{ op.hasSaves }}" hint-placeholder-val="{{ false }}">
+                              <div style="font-size:11px;font-weight:700;color:#0B7A53;margin-top:3px">{{ op.saves }}</div>
+                            </sc-if>"""))
 
-    python3 fix_arbitrage.py index.html
-Rien n'est ecrit si une seule ancre manque.
-"""
-import json
-import sys
+for n, (a, b) in enumerate(E, 1):
+    if tpl.count(a) != 1:
+        print("ERREUR: ancre %d trouvee %d fois - RIEN MODIFIE" % (n, tpl.count(a)))
+        sys.exit(1)
+    tpl = tpl.replace(a, b, 1)
 
-path = sys.argv[1] if len(sys.argv) > 1 else "index.html"
-lines = open(path, encoding="utf-8").readlines()
-idx = next(i for i, l in enumerate(lines) if l.strip().startswith('"<!DOCTYPE'))
-tpl, _ = json.JSONDecoder().raw_decode(lines[idx].strip())
-orig = tpl
-
-
-def die(msg):
-    sys.exit("ERREUR: " + msg + " - RIEN MODIFIE")
-
-
-def swap(txt, old, new, label):
-    if txt.count(old) != 1:
-        die("%s trouve %d fois" % (label, txt.count(old)))
-    return txt.replace(old, new, 1)
-
-
-# --- 1. les consignes par article ne dependent plus du chemin en ligne ---
-tpl = swap(tpl,
-           "  _queueSave = () => {\n"
-           "    clearTimeout(this._saveTimer);\n"
-           "    this._saveTimer = setTimeout(() => this.saveList(), 900);\n"
-           "  };\n",
-           "  _queueSave = () => {\n"
-           "    clearTimeout(this._saveTimer);\n"
-           "    // Les consignes par article sont un fait du foyer, pas un\n"
-           "    // sous-produit de la commande en ligne : elles suivent la liste,\n"
-           "    // sur la meme pause de frappe que l'enregistrement.\n"
-           "    this._saveTimer = setTimeout(() => {\n"
-           "      this.saveList();\n"
-           "      this.loadOrderPolicy();\n"
-           "    }, 900);\n"
-           "  };\n",
-           "temporisation _queueSave")
-
-tpl = swap(tpl,
-           "                   category: (i.intent && i.intent.category) || '' }))\n"
-           "      .filter(x => x.name);\n"
-           "    if (!items.length) return;\n",
-           "                   category: (i.intent && i.intent.category) || '' }))\n"
-           "      .filter(x => x.name);\n"
-           "    if (!items.length) { this.setState({ orderPlan: [] }); return; }\n",
-           "sortie anticipee de loadOrderPolicy")
-
-# --- 2. l'arbitrage entre dans le message partage ---
-ANCHOR = (
-    "      if (this._tripStore) {\n"
-    "        L.push('I checked prices at ' + this._tripStore + '.');\n"
-)
-BLOCK = (
-    "      // Trois sortes d'arbitrage, trois statuts. Un refus appartient au\n"
-    "      // foyer et vaut partout. Un remplacement appartient au magasin ou il\n"
-    "      // a eu lieu : il part nomme avec son enseigne, jamais comme un ordre.\n"
-    "      // Un format appartient au rayon : la quantite voyage, la taille non.\n"
-    "      const _subLines = [];\n"
-    "      const _ref = s.subRefused || {};\n"
-    "      // Construit depuis les refus enregistres, et non depuis la liste des\n"
-    "      // remplacements : un refus declenche un replan, le remplacement\n"
-    "      // disparait de cette liste, le refus doit survivre.\n"
-    "      Object.keys(_ref).forEach(need => {\n"
-    "        const at = _ref[need];\n"
-    "        _subLines.push('  \\u2022 ' + need + ' \\u2014 do NOT swap the '\n"
-    "          + (at ? at : 'product') + '. Leave it and tell me.');\n"
-    "      });\n"
-    "      (s.subs || []).filter(x => x && x.need && !_ref[x.need]).slice(0, 8)\n"
-    "        .forEach(x => {\n"
-    "          const where = x.store ? (' at ' + x.store) : '';\n"
-    "          _subLines.push('  \\u2022 ' + x.need + ' \\u2014 ' + (x.offered\n"
-    "            ? ('I had planned ' + x.offered + where\n"
-    "               + '. Anywhere else, the closest match is fine.')\n"
-    "            : ('may be hard to find' + where\n"
-    "               + '. The closest match is fine.')));\n"
-    "        });\n"
-    "      (s.packs || []).filter(p => p && p.need && p.chosenSize && !_ref[p.need])\n"
-    "        .slice(0, 6).forEach(p => {\n"
-    "          _subLines.push('  \\u2022 ' + p.need + ' \\u2014 I had planned the '\n"
-    "            + p.chosenSize + '. Another size is fine.');\n"
-    "        });\n"
-    "      if (_subLines.length) {\n"
-    "        L.push('IF SOMETHING IS MISSING');\n"
-    "        _subLines.forEach(x => L.push(x));\n"
-    "        L.push('');\n"
-    "      }\n"
-)
-tpl = swap(tpl, ANCHOR, BLOCK + ANCHOR, "contexte du magasin dans _shareMsg")
-
-
-# --- garde-fous, en deltas ---
-def ck(cond, msg):
-    if not cond:
-        die(msg)
-
-
-ck(tpl.count("loadOrderPolicy") == orig.count("loadOrderPolicy") + 1,
-   "%d -> %d occurrences de loadOrderPolicy (attendu +1)"
-   % (orig.count("loadOrderPolicy"), tpl.count("loadOrderPolicy")))
-ck(tpl.count("this.loadOrderPolicy()") == 2,
-   "%d appels a loadOrderPolicy au lieu de 2" % tpl.count("this.loadOrderPolicy()"))
-ck(tpl.count("orderOnline = (saved) =>") == 1, "orderOnline a bouge")
-ck(tpl.count("this.saveList()") == orig.count("this.saveList()"),
-   "le nombre d'appels a saveList a change")
-ck(tpl.count("this._saveTimer = setTimeout") == 1,
-   "la temporisation n'est pas posee une fois")
-ck(tpl.count("setState({ orderPlan: [] })") == 1,
-   "le vidage de orderPlan n'est pas pose une fois")
-ck(tpl.count("orderPlan: d.plan || []") == 1, "l'ecriture de orderPlan a bouge")
-ck(tpl.count("IF SOMETHING IS MISSING") == 1,
-   "la section d'arbitrage n'est pas posee une fois")
-ck(tpl.count("_subLines") == 6,
-   "%d occurrences de _subLines au lieu de 6" % tpl.count("_subLines"))
-ck(tpl.count("const _ref = s.subRefused || {}") == 1,
-   "les refus ne sont pas lus une fois")
-ck(tpl.count("do NOT swap the") == 1, "la formule de refus n'est pas posee une fois")
-ck(tpl.count("I had planned ") == 2,
-   "%d formules 'I had planned' au lieu de 2" % tpl.count("I had planned "))
-ck(tpl.count("the closest match is fine") == 1
-   and tpl.count("The closest match is fine") == 1,
-   "les deux formules de repli ne sont pas posees une fois chacune")
-ck(tpl.count("Another size is fine") == 1, "la formule de format n'est pas posee une fois")
-ck(tpl.count("MUST AVOID") == 1 and tpl.count("DIET \\u2014") == 1,
-   "les contraintes du foyer ont bouge")
-ck(tpl.count("L.push('NOTES')") == 1, "le bloc NOTES a bouge")
-ck(tpl.count("Please keep the receipt.") == 1, "la cloture du message a bouge")
-ck(tpl.count("I checked prices at ") == 1, "le contexte du magasin a bouge")
-ck(tpl.index("IF SOMETHING IS MISSING") < tpl.index("I checked prices at "),
-   "la section d'arbitrage doit preceder le contexte du magasin")
-ck(tpl.index("L.push('NOTES')") < tpl.index("IF SOMETHING IS MISSING"),
-   "le bloc NOTES doit preceder la section d'arbitrage")
-for need in ["_extractSubs", "_extractPacks", "refuseSub", "refusePack",
-             "confirmSubs", "_replanAfterCorrection", "substitutions/decide"]:
-    ck(tpl.count(need) == orig.count(need), "%s a bouge" % need)
-ck(tpl.count("subRefused") == orig.count("subRefused") + 1,
-   "%d -> %d occurrences de subRefused (attendu +1)"
-   % (orig.count("subRefused"), tpl.count("subRefused")))
-ck(tpl.count("<sc-if") == orig.count("<sc-if")
-   and tpl.count("<sc-for") == orig.count("<sc-for")
-   and tpl.count("<div") == orig.count("<div")
-   and tpl.count("<button") == orig.count("<button"),
-   "le balisage a change alors que ce correctif ne le touche pas")
-ck(tpl.count("{{ shareListText }}") == 1 and tpl.count("{{ openShare }}") == 2,
-   "les liaisons du partage ont bouge")
-
-lines[idx] = json.dumps(tpl).replace("/", "\\/") + "</script>\n"
-open(path, "w", encoding="utf-8").write("".join(lines))
-
-chk = next(l for l in open(path, encoding="utf-8").read().split("\n")
-           if l.strip().startswith('"<!DOCTYPE'))
-assert json.JSONDecoder().raw_decode(chk.strip())[0] == tpl, "ECHEC: aller-retour JSON"
-n = open(path, encoding="utf-8").read().count("</script>")
-assert n == 4, "ECHEC: %d </script> au lieu de 4" % n
-print("OK - l'arbitrage voyage : refus en dur, remplacements nommes avec leur enseigne")
+open(P, "w", encoding="utf-8").write(head + json.dumps(tpl).replace("/", "\\/") + tail)
+mk = tpl[:tpl.index("class ")]
+print("OK")
+for s in ("_loadBrandHist", "_histFor", "op.hasWhy", "op.hasSaves"):
+    print("   %-16s %d" % (s, tpl.count(s)))
+print("   <div> %d/%d   <sc-if> %d/%d   <sc-for> %d/%d" % (
+  mk.count("<div"), mk.count("</div>"), mk.count("<sc-if"), mk.count("</sc-if>"),
+  mk.count("<sc-for"), mk.count("</sc-for>")))
