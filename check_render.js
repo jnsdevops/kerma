@@ -113,6 +113,15 @@ if (!m) {
       items: [{ id: 1, name: 'Milk', qty: 1, aisle: 'Dairy', options: null, chosen: 0 }],
       itemsCounted: 1,
     }],
+    // Un article range sous 'Other' : c'est le seul cas qui fait tomber
+    // _resolveMeta dans la table a mots-cles. Le 20/12, un article 'Dairy'
+    // sortait par le premier return et le harnais n'a jamais atteint la
+    // ligne qui plantait — ecran blanc en production, feu vert ici.
+    ['un article sans rayon connu', {
+      items: [{ id: 9, name: 'dijon mustard', qty: 1, aisle: 'Other',
+                emoji: '\u{1F6D2}', options: null, chosen: -1 }],
+      itemsCounted: 1,
+    }],
     ['une substitution refusee', {
       subs: [{ need: 'Parmesan', offered: 'BelGioioso', price: 5.99,
                changes: [{ attribute: 'brand' }], store: "Ralphs" }],
