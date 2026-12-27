@@ -1,0 +1,61 @@
+name: Kerma front CI
+
+# Le frontend n'avait aucune verification automatique. La sequence
+# ci-dessous est exactement celle qui etait lancee a la main avant chaque
+# push - et qui ne l'etait que si quelqu'un y pensait.
+#
+# Elle compte, parce que l'application est un seul fichier et que le
+# gabarit vit dans une chaine JSON : une balise desequilibree ou une
+# virgule de trop ne casse pas le build, elle rend une page blanche. Trois
+# fois en une semaine en decembre.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  front:
+    name: Verifications du gabarit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # check_front.py appelle « node --check » sur le bloc de script
+      # extrait : sans Node, il echouerait sans rien verifier.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # Equilibre des <div>, syntaxe du bloc JS, attributs acceptes par le
+      # moteur x-dc sur <sc-if> et <sc-for>, et imbrication de toutes les
+      # balises.
+      - name: Structure du gabarit
+        run: python3 check_front.py index.html
+
+      # check_front.py approxime le moteur ; celui-ci l'execute vraiment
+      # avec un etat factice et fait remonter ce que le try/catch de
+      # renderVals aurait ravale.
+      - name: Rendu reellement execute
+        run: node check_render.js index.html
+
+      # Le fichier doit contenir exactement cinq </script>. Un de plus ou
+      # un de moins signale un bloc coupe ou duplique par un patch, ce
+      # qu'aucune verification de syntaxe ne voit : chaque bloc reste
+      # valide pris isolement.
+      - name: Nombre de blocs de script
+        run: |
+          n=$(grep -c '</script>' index.html)
+          echo "$n blocs"
+          if [ "$n" -ne 5 ]; then
+            echo "::error::attendu 5 </script>, trouve $n"
+            exit 1
+          fi
