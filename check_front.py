@@ -81,4 +81,48 @@ for e in errs[:8]:
     print("       " + e)
 ok &= not errs
 
+# ── Un plan appartient a son canal ──────────────────────────────────
+#
+# Le 29/12 : optimiser en magasin, changer d'avis, commander en ligne,
+# scanner le ticket -> la reconciliation comparait le ticket d'une
+# commande EN LIGNE au plan d'une course EN MAGASIN. storeComparison
+# n'etait jamais efface par chooseOnline.
+#
+# Meme origine que l'asyncio, que _priced_only et que brand_policy jamais
+# transmis : un etat pose d'un cote et jamais nettoye de l'autre. Aucun
+# test ne parcourait deux chemins de suite, parce que chaque moitie est
+# correcte separement.
+#
+# Ce controle ne verifie pas un comportement, il verifie une STRUCTURE :
+# que les deux chemins passent par la meme remise a zero. C'est ce qui
+# attrape « j'ai ajoute un etat de canal et oublie l'autre chemin ».
+errs = []
+if "_CHANNEL_STATE" not in tpl:
+    errs.append("_CHANNEL_STATE a disparu : plus rien ne definit ce qui "
+                "appartient au plan")
+for chemin in ("chooseInstore", "chooseOnline"):
+    m = re.search(re.escape(chemin) + r"\s*=\s*async[^{]*\{(.{0,400})",
+                  tpl, re.S)
+    if not m:
+        errs.append(f"{chemin} introuvable")
+    elif "_startPlan(" not in m.group(1):
+        errs.append(f"{chemin} ne passe pas par _startPlan : l'etat du "
+                    f"canal precedent survivra")
+
+# Ce qui appartient au BESOIN ne doit jamais entrer dans la remise a
+# zero. Le foyer change de maniere de faire ses courses, pas d'avis sur
+# ses besoins : effacer sa liste ou ses preferences serait pire que le
+# bug qu'on corrige.
+m = re.search(r"_CHANNEL_STATE\s*=\s*\{(.*?)\n  \};", tpl, re.S)
+if m:
+    for besoin in ("items:", "flexPolicy:", "shapes:", "refusals:",
+                   "chat:", "stock:"):
+        if besoin in m.group(1):
+            errs.append(f"{besoin} est dans _CHANNEL_STATE : un changement "
+                        f"de canal effacerait ce qui appartient au besoin")
+print(("PASS" if not errs else "FAIL") + " un plan appartient a son canal")
+for e in errs[:6]:
+    print("       " + e)
+ok &= not errs
+
 sys.exit(0 if ok else 1)
