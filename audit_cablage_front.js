@@ -198,7 +198,7 @@ console.log(L + '\n');
 methodesMortes.slice(0, 60).forEach((k) => console.log('   ' + k));
 console.log(`\n   total : ${methodesMortes.length}`);
 
-const SEUIL_AFFICHE = Number(process.env.SEUIL_AFFICHE || 109);
+const SEUIL_AFFICHE = Number(process.env.SEUIL_AFFICHE || 99);
 const SEUIL_MORTES = Number(process.env.SEUIL_MORTES || 0);
 if (handlersFantomes.length > 0) {
   console.error('\n  ECHEC : un handler appele sans exister est un bouton mort.');
