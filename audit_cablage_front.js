@@ -122,6 +122,13 @@ for (const mm of tpl.matchAll(/\n\s{2}([a-zA-Z_$][\w$]*)\s*=\s*(?:async\s+)?func
 //   4. flechee sans parentheses     nom = x => {
 for (const mm of tpl.matchAll(/\n\s{2}([a-zA-Z_$][\w$]*)\s*=\s*(?:async\s*)?[a-zA-Z_$][\w$]*\s*=>/g))
   definies.add(mm[1]);
+//   5. affectation a l'execution     this.nom = uneFonctionLocale
+// Oubliee au depart, et elle a produit un faux positif coute cher :
+// _metaForFn etait annonce inexistant avec 7 sites d'appel, alors qu'il
+// est affecte depuis une fonction locale declaree juste au-dessus. Une
+// methode peut naitre ailleurs que dans le corps de la classe.
+for (const mm of tpl.matchAll(/\bthis\.([a-zA-Z_$][\w$]*)\s*=\s*[^=]/g))
+  definies.add(mm[1]);
 // DEUX ensembles, pas un - les confondre a produit deux rapports faux
 // d'affilee.
 //
@@ -192,7 +199,7 @@ methodesMortes.slice(0, 60).forEach((k) => console.log('   ' + k));
 console.log(`\n   total : ${methodesMortes.length}`);
 
 const SEUIL_AFFICHE = Number(process.env.SEUIL_AFFICHE || 109);
-const SEUIL_MORTES = Number(process.env.SEUIL_MORTES || 5);
+const SEUIL_MORTES = Number(process.env.SEUIL_MORTES || 0);
 if (handlersFantomes.length > 0) {
   console.error('\n  ECHEC : un handler appele sans exister est un bouton mort.');
   process.exit(1);
