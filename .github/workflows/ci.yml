@@ -47,6 +47,19 @@ jobs:
       - name: Rendu reellement execute
         run: node check_render.js index.html
 
+      # L'envers du controle precedent. check_render.js verifie qu'aucune
+      # liaison {{ }} ne manque de valeur ; personne ne verifiait le sens
+      # inverse. Le garde-manger calculait `provenance` et ne l'affichait
+      # JAMAIS : la valeur etait juste, le foyer voyait une barre verte
+      # pleine sur une constante.
+      #
+      # Un cliquet, comme cote backend : les seuils sont l'etat du jour,
+      # ils baissent quand on cable ou qu'on retire, jamais l'inverse.
+      # Un handler appele sans exister, lui, echoue sans seuil : c'est un
+      # bouton mort.
+      - name: Cablage de l'ecran
+        run: node audit_cablage_front.js
+
       # Le fichier doit contenir exactement cinq </script>. Un de plus ou
       # un de moins signale un bloc coupe ou duplique par un patch, ce
       # qu'aucune verification de syntaxe ne voit : chaque bloc reste

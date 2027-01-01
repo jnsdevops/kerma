@@ -98,6 +98,12 @@ if (!m) {
     _lastBasketItems: () => ({ ts: '', all: [], fresh: [] }),
     build: () => ({}), qtyProfile: () => ({ unit: 'ct' }),
     TINT: {}, DB: {}, SIMPLE: {}, AISLE_ORDER: [], BACK_FROM: {}, RECIPES: {},
+    // Les vraies constantes de la classe. Sans elles, le proxy rend
+    // () => {} et renderVals sort NaN - ce qui m'avait pousse, le 30/12,
+    // a recopier la table des portions DANS renderVals pour faire passer
+    // ce harnais. Un harnais infidele fabrique du code duplique.
+    _HH_KEYS: ['adults', 'teens', 'kids', 'toddlers', 'infants'],
+    _HH_PORTIONS: { adults: 1, teens: 1, kids: 0.7, toddlers: 0.4, infants: 0 },
   };
 
   const scenarios = [
